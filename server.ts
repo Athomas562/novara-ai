@@ -97,6 +97,9 @@ async function startServer(): Promise<void> {
     helmet({
       contentSecurityPolicy: false,
       crossOriginEmbedderPolicy: false,
+      crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
+      crossOriginResourcePolicy: false,
+      frameguard: false,
     }),
   );
 
@@ -225,6 +228,7 @@ async function startServer(): Promise<void> {
         responseStyle,
         language,
         systemPersonaNote,
+        useWebSearch,
       });
 
       const metrics = await streamChatCompletion({
@@ -246,6 +250,7 @@ async function startServer(): Promise<void> {
         promptTokens: metrics.promptTokens,
         completionTokens: metrics.completionTokens,
         sources: metrics.sources,
+        searchQueries: metrics.searchQueries,
         latencyMs: Date.now() - startedAt,
       });
     } catch (error) {

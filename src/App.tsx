@@ -48,6 +48,8 @@ type ActiveView = 'chat' | 'memories' | 'settings' | 'admin';
 
 function NovaraAppContent() {
   const [authReady, setAuthReady] = useState(false);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [authSyncError, setAuthSyncError] = useState<string | null>(null);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [serverSession, setServerSession] = useState<ServerSessionInfo | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -84,6 +86,61 @@ function NovaraAppContent() {
     }
   }, [profile?.theme]);
 
+  async function hydrateAuthenticatedUser(user: User) {
+    setProfileLoading(true);
+    setAuthSyncError(null);
+    try {
+      const token = await user.getIdToken();
+      const [sessionResp, providersResp] = await Promise.all([
+        fetch('/api/auth/session', { headers: { Authorization: `Bearer ${token}` } }).catch(() => null),
+        fetch('/api/providers', { headers: { Authorization: `Bearer ${token}` } }).catch(() => null),
+      ]);
+
+      let verifiedAdmin = false;
+      if (sessionResp?.ok) {
+        const sJson = (await sessionResp.json()) as ServerSessionInfo;
+        setServerSession(sJson);
+        verifiedAdmin = sJson.isAdmin;
+      }
+      if (providersResp?.ok) {
+        const pJson = (await providersResp.json()) as {
+          providers: ProviderStatus[];
+          models: ProviderModelInfo[];
+        };
+        setProviders(pJson.providers);
+        setModels(pJson.models);
+      }
+
+      const [userProfile, sysCfg, convList, memList] = await Promise.all([
+        getOrCreateUserProfile({
+          uid: user.uid,
+          email: user.email ?? '',
+          displayName: user.displayName ?? user.email?.split('@')[0] ?? 'Utilisateur',
+          photoUrl: user.photoURL ?? '',
+          isAdmin: verifiedAdmin,
+        }),
+        loadSystemConfig().catch(() => DEFAULT_SYSTEM_CONFIG),
+        listUserConversations(user.uid).catch(() => []),
+        listUserMemories(user.uid).catch(() => []),
+      ]);
+
+      setProfile({
+        ...userProfile,
+        role: verifiedAdmin ? 'admin' : userProfile.role,
+      });
+      setSystemConfig(sysCfg);
+      setConversations(convList);
+      setMemories(memList);
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Erreur lors du chargement du profil utilisateur.';
+      console.error('Auth hydration error:', error);
+      setAuthSyncError(msg);
+    } finally {
+      setProfileLoading(false);
+      setAuthReady(true);
+    }
+  }
+
   // Auth gate + server RBAC check + initial data fetch
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
@@ -94,56 +151,14 @@ function NovaraAppContent() {
         setConversations([]);
         setMessages([]);
         setMemories([]);
+        setAuthSyncError(null);
+        setProfileLoading(false);
         setActiveView('chat');
         setAuthReady(true);
         return;
       }
 
-      try {
-        const token = await user.getIdToken();
-        const [sessionResp, providersResp] = await Promise.all([
-          fetch('/api/auth/session', { headers: { Authorization: `Bearer ${token}` } }),
-          fetch('/api/providers', { headers: { Authorization: `Bearer ${token}` } }),
-        ]);
-
-        let verifiedAdmin = false;
-        if (sessionResp.ok) {
-          const sJson = (await sessionResp.json()) as ServerSessionInfo;
-          setServerSession(sJson);
-          verifiedAdmin = sJson.isAdmin;
-        }
-        if (providersResp.ok) {
-          const pJson = (await providersResp.json()) as {
-            providers: ProviderStatus[];
-            models: ProviderModelInfo[];
-          };
-          setProviders(pJson.providers);
-          setModels(pJson.models);
-        }
-
-        const [userProfile, sysCfg, convList, memList] = await Promise.all([
-          getOrCreateUserProfile({
-            uid: user.uid,
-            email: user.email ?? '',
-            displayName: user.displayName ?? user.email?.split('@')[0] ?? 'Utilisateur',
-            photoUrl: user.photoURL ?? '',
-            isAdmin: verifiedAdmin,
-          }),
-          loadSystemConfig(),
-          listUserConversations(user.uid),
-          listUserMemories(user.uid),
-        ]);
-
-        setProfile({
-          ...userProfile,
-          role: verifiedAdmin ? 'admin' : userProfile.role,
-        });
-        setSystemConfig(sysCfg);
-        setConversations(convList);
-        setMemories(memList);
-      } finally {
-        setAuthReady(true);
-      }
+      await hydrateAuthenticatedUser(user);
     });
 
     return unsub;
@@ -198,10 +213,45 @@ function NovaraAppContent() {
     await signOut(auth);
   }
 
-  if (!authReady) {
+  if (!authReady || (firebaseUser && profileLoading && !profile)) {
     return (
-      <div className="min-h-screen bg-[#06060A] flex items-center justify-center">
+      <div className="min-h-screen bg-[#06060A] flex flex-col items-center justify-center gap-4 text-slate-300">
         <NovaraLogo size="lg" />
+        <p className="text-xs text-slate-400">Connexion à votre espace NOVARA...</p>
+      </div>
+    );
+  }
+
+  if (firebaseUser && !profile && authSyncError) {
+    return (
+      <div className="min-h-screen bg-[#06060A] text-[#F1F3F9] flex items-center justify-center p-6">
+        <div className="max-w-md w-full p-7 rounded-2xl bg-[#0D0E16] border border-white/10 space-y-5">
+          <NovaraLogo size="md" />
+          <div className="space-y-2">
+            <h1 className="font-display text-lg font-semibold text-white">
+              Impossible de charger votre profil
+            </h1>
+            <p className="text-xs text-rose-300 leading-relaxed break-words">
+              {authSyncError}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={() => void hydrateAuthenticatedUser(firebaseUser)}
+              className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-medium"
+            >
+              Réessayer
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleLogout()}
+              className="px-4 py-2 rounded-xl border border-white/10 text-xs text-slate-300 hover:text-white"
+            >
+              Déconnexion
+            </button>
+          </div>
+        </div>
       </div>
     );
   }

@@ -176,10 +176,25 @@ export function ChatWorkspace({
   const [selectedModel, setSelectedModel] = useState<string>(
     profile.preferredModel || systemConfig.defaultModel,
   );
-  const [useWebSearch, setUseWebSearch] = useState(false);
+  const [useWebSearch, setUseWebSearch] = useState(true);
   const [deepThinking, setDeepThinking] = useState(false);
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
-  const [messageSources, setMessageSources] = useState<Record<string, WebSource[]>>({});
+  const [messageSources, setMessageSources] = useState<Record<string, WebSource[]>>(() => {
+    try {
+      const raw = localStorage.getItem(`novara_sources_${profile.uid}`);
+      return raw ? (JSON.parse(raw) as Record<string, WebSource[]>) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [messageSearchQueries, setMessageSearchQueries] = useState<Record<string, string[]>>(() => {
+    try {
+      const raw = localStorage.getItem(`novara_queries_${profile.uid}`);
+      return raw ? (JSON.parse(raw) as Record<string, string[]>) : {};
+    } catch {
+      return {};
+    }
+  });
   const [memoryToast, setMemoryToast] = useState<string>('');
   const [pinnedMessageIds, setPinnedMessageIds] = useState<Record<string, boolean>>({});
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
@@ -527,6 +542,7 @@ export function ChatWorkspace({
       let completionTokens = 0;
       let latencyMs = 0;
       let sources: WebSource[] = [];
+      let searchQueries: string[] = [];
 
       while (true) {
         const { done, value } = await reader.read();
@@ -548,6 +564,7 @@ export function ChatWorkspace({
             completionTokens?: number;
             latencyMs?: number;
             sources?: WebSource[];
+            searchQueries?: string[];
             code?: string;
             message?: string;
           };
@@ -563,6 +580,7 @@ export function ChatWorkspace({
             completionTokens = parsed.completionTokens ?? 0;
             latencyMs = parsed.latencyMs ?? 0;
             sources = parsed.sources ?? [];
+            searchQueries = parsed.searchQueries ?? [];
           } else if (parsed.type === 'error') {
             setApiError({
               code: parsed.code ?? 'AI_ERROR',
@@ -593,7 +611,26 @@ export function ChatWorkspace({
           usedMemoryIds: usedIds,
         });
         if (sources.length > 0) {
-          setMessageSources((prev) => ({ ...prev, [savedAssistant.id]: sources }));
+          setMessageSources((prev) => {
+            const next = { ...prev, [savedAssistant.id]: sources };
+            try {
+              localStorage.setItem(`novara_sources_${profile.uid}`, JSON.stringify(next));
+            } catch {
+              // ignore storage quota errors
+            }
+            return next;
+          });
+        }
+        if (searchQueries.length > 0) {
+          setMessageSearchQueries((prev) => {
+            const next = { ...prev, [savedAssistant.id]: searchQueries };
+            try {
+              localStorage.setItem(`novara_queries_${profile.uid}`, JSON.stringify(next));
+            } catch {
+              // ignore storage quota errors
+            }
+            return next;
+          });
         }
         onMessagesChanged([...workingMessages, savedAssistant]);
 
@@ -1089,26 +1126,39 @@ export function ChatWorkspace({
                       </ReactMarkdown>
                     </div>
 
-                    {/* Grounded Web Sources */}
-                    {messageSources[msg.id] && messageSources[msg.id].length > 0 && (
-                      <div className="pt-2 space-y-1.5">
-                        <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                          Sources Web consultées :
-                        </p>
-                        <div className="flex flex-wrap gap-2">
-                          {messageSources[msg.id].map((src) => (
-                            <a
-                              key={src.uri}
-                              href={src.uri}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 text-[11px] text-blue-600 dark:text-blue-400 hover:border-blue-500/50 transition-colors max-w-xs truncate"
-                            >
-                              <ExternalLink className="w-3 h-3 shrink-0" />
-                              <span className="truncate">{src.title}</span>
-                            </a>
-                          ))}
-                        </div>
+                    {/* Grounded Web Search Queries & Sources */}
+                    {((messageSearchQueries[msg.id] && messageSearchQueries[msg.id].length > 0) ||
+                      (messageSources[msg.id] && messageSources[msg.id].length > 0)) && (
+                      <div className="pt-2 space-y-2">
+                        {messageSearchQueries[msg.id] && messageSearchQueries[msg.id].length > 0 && (
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            Recherche web :{' '}
+                            <span className="text-slate-700 dark:text-slate-300">
+                              {messageSearchQueries[msg.id].join(' · ')}
+                            </span>
+                          </p>
+                        )}
+                        {messageSources[msg.id] && messageSources[msg.id].length > 0 && (
+                          <div className="space-y-1.5">
+                            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                              Sources Web consultées :
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                              {messageSources[msg.id].map((src) => (
+                                <a
+                                  key={src.uri}
+                                  href={src.uri}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 text-[11px] text-blue-600 dark:text-blue-400 hover:border-blue-500/50 transition-colors max-w-xs truncate"
+                                >
+                                  <ExternalLink className="w-3 h-3 shrink-0" />
+                                  <span className="truncate">{src.title}</span>
+                                </a>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
 
@@ -1373,9 +1423,10 @@ export function ChatWorkspace({
                       ? 'bg-blue-600/20 text-blue-600 dark:text-blue-300 border border-blue-500/40'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-white/[0.05]'
                   }`}
+                  title="Recherche Google Search et lecture d'URL en direct"
                 >
                   <Globe className="w-3.5 h-3.5" />
-                  <span>Recherche Web</span>
+                  <span>{useWebSearch ? 'Recherche Web active' : 'Recherche Web'}</span>
                 </button>
 
                 <button

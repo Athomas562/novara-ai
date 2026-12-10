@@ -33,6 +33,14 @@ function mapAuthError(err: unknown): string {
       return `Domaine non autorisé (${window.location.hostname}) dans le projet Firebase "${firebaseConfig.projectId}".`;
     case 'auth/popup-closed-by-user':
       return 'Fenêtre de connexion fermée avant la validation.';
+    case 'auth/popup-blocked':
+      return 'La fenêtre Google a été bloquée par votre navigateur. Autorisez les pop-ups pour ce site et réessayez.';
+    case 'auth/cancelled-popup-request':
+      return 'Une demande de connexion est déjà en cours. Veuillez réessayer.';
+    case 'auth/account-exists-with-different-credential':
+      return 'Un compte existe déjà avec cette adresse email via une autre méthode de connexion.';
+    case 'auth/network-request-failed':
+      return 'Erreur réseau lors de la connexion à Firebase. Vérifiez votre connexion Internet.';
     case 'auth/too-many-requests':
       return 'Trop de tentatives. Veuillez réessayer dans quelques minutes.';
     default:

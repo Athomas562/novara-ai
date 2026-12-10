@@ -55,6 +55,7 @@ export interface CompletionMetrics {
   promptTokens: number;
   completionTokens: number;
   sources: WebSource[];
+  searchQueries: string[];
 }
 
 export const SUPPORTED_MODELS: ProviderModelInfo[] = [
@@ -351,8 +352,16 @@ export async function streamChatCompletion(
           systemInstruction,
         };
 
+        const hasUrlInPrompt = /https?:\/\/[^\s]+/i.test(userMessage);
+        const tools: Array<Record<string, unknown>> = [];
         if (useWebSearch) {
-          config.tools = [{ googleSearch: {} }];
+          tools.push({ googleSearch: {} });
+        }
+        if (hasUrlInPrompt) {
+          tools.push({ urlContext: {} });
+        }
+        if (tools.length > 0) {
+          config.tools = tools;
         }
 
         if (targetModel.startsWith('gemini-4-')) {
@@ -371,6 +380,7 @@ export async function streamChatCompletion(
         let promptTokens = 0;
         let completionTokens = 0;
         const sourceMap = new Map<string, WebSource>();
+        const querySet = new Set<string>();
 
         for await (const chunk of stream) {
           const piece = chunk.text ?? '';
@@ -383,7 +393,29 @@ export async function streamChatCompletion(
             promptTokens = chunk.usageMetadata.promptTokenCount ?? promptTokens;
             completionTokens = chunk.usageMetadata.candidatesTokenCount ?? completionTokens;
           }
-          const groundingChunks = chunk.candidates?.[0]?.groundingMetadata?.groundingChunks;
+
+          const candidate = chunk.candidates?.[0] as
+            | {
+                groundingMetadata?: {
+                  webSearchQueries?: string[];
+                  groundingChunks?: Array<{ web?: { uri?: string; title?: string } }>;
+                };
+                urlContextMetadata?: {
+                  urlMetadata?: Array<{ retrievedUrl?: string; urlRetrievalStatus?: string }>;
+                };
+              }
+            | undefined;
+
+          const webQueries = candidate?.groundingMetadata?.webSearchQueries;
+          if (Array.isArray(webQueries)) {
+            for (const q of webQueries) {
+              if (typeof q === 'string' && q.trim()) {
+                querySet.add(q.trim());
+              }
+            }
+          }
+
+          const groundingChunks = candidate?.groundingMetadata?.groundingChunks;
           if (Array.isArray(groundingChunks)) {
             for (const g of groundingChunks) {
               const uri = g.web?.uri;
@@ -393,13 +425,26 @@ export async function streamChatCompletion(
               }
             }
           }
+
+          const urlMeta = candidate?.urlContextMetadata?.urlMetadata;
+          if (Array.isArray(urlMeta)) {
+            for (const item of urlMeta) {
+              if (item.retrievedUrl && !sourceMap.has(item.retrievedUrl)) {
+                sourceMap.set(item.retrievedUrl, {
+                  uri: item.retrievedUrl,
+                  title: item.retrievedUrl,
+                });
+              }
+            }
+          }
         }
 
         return {
           fullText,
           promptTokens,
           completionTokens,
-          sources: Array.from(sourceMap.values()).slice(0, 8),
+          sources: Array.from(sourceMap.values()).slice(0, 10),
+          searchQueries: Array.from(querySet).slice(0, 6),
         };
       } catch (error) {
         lastError = error;
@@ -506,6 +551,7 @@ export async function streamChatCompletion(
     promptTokens: estPrompt,
     completionTokens: estCompletion,
     sources: [],
+    searchQueries: [],
   };
 }
 

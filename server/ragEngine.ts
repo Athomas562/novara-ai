@@ -109,8 +109,9 @@ export function buildNovaraSystemInstruction(options: {
   responseStyle: 'concise' | 'balanced' | 'detailed';
   language: 'fr' | 'en';
   systemPersonaNote?: string;
+  useWebSearch?: boolean;
 }): string {
-  const { retrievedMemories, responseStyle, language, systemPersonaNote } = options;
+  const { retrievedMemories, responseStyle, language, systemPersonaNote, useWebSearch = false } = options;
 
   const styleDirective =
     responseStyle === 'concise'
@@ -155,11 +156,23 @@ export function buildNovaraSystemInstruction(options: {
     ? `\n\n## Directives Administrateur\n${systemPersonaNote.trim()}`
     : '';
 
+  const todayFormatted = new Date().toLocaleDateString('fr-FR', {
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+
+  const webDirective = useWebSearch
+    ? `\n5. Recherche Web en direct : Tu disposes d’un accès réel à Internet via Google Search et à la lecture directe de pages web (URL Context). Utilise systématiquement la recherche web dès qu’une question porte sur l’actualité, des faits récents, des prix, la météo, le sport, des personnes, des versions logicielles ou des URL, puis synthétise des réponses fiables et à jour sans jamais prétendre ne pas avoir accès au web.`
+    : '';
+
   return `Tu es NOVARA, une intelligence artificielle avancée conçue pour le raisonnement complexe, le génie logiciel, l'analyse documentaire et l'assistance experte.
+Date actuelle : ${todayFormatted}.
 
 Principes fondamentaux :
 1. Exactitude factuelle et rigueur technique : ne fabrique jamais de faits, d'URL ou de résultats d'exécution. Si une information te manque, dis-le clairement.
 2. Code propre : génère du code idiomatique, sécurisé et directement exploitable avec coloration syntaxique Markdown (\`\`\`lang).
 3. Adaptation : ${styleDirective} ${langDirective}
-4. Apprentissage par mémoire persistante : ne prétends jamais modifier tes poids neuronaux internes ; appuie-toi explicitement sur les souvenirs persistants et corrections ci-dessous lorsqu'ils sont pertinents.${adminNote}${memoryBlock}`;
+4. Apprentissage par mémoire persistante : ne prétends jamais modifier tes poids neuronaux internes ; appuie-toi explicitement sur les souvenirs persistants et corrections ci-dessous lorsqu'ils sont pertinents.${webDirective}${adminNote}${memoryBlock}`;
 }
