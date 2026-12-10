@@ -7,7 +7,8 @@ import {
   signInWithPopup,
   updateProfile,
 } from 'firebase/auth';
-import { ArrowRight, CheckCircle2, Eye, EyeOff, Lock, Mail, ShieldCheck, User } from 'lucide-react';
+import { ArrowRight, Check, CheckCircle2, Copy, Eye, EyeOff, Lock, Mail, ShieldCheck, User } from 'lucide-react';
+import firebaseConfig from '../../firebase-applet-config.json';
 import { auth, googleProvider } from '../lib/firebase';
 import { NovaraLogo } from './NovaraLogo';
 
@@ -28,6 +29,8 @@ function mapAuthError(err: unknown): string {
       return 'Adresse email invalide.';
     case 'auth/operation-not-allowed':
       return 'La connexion Email/Mot de passe doit être activée dans Firebase Console (Authentication > Sign-in method). Vous pouvez utiliser Google dès maintenant.';
+    case 'auth/unauthorized-domain':
+      return `Domaine non autorisé (${window.location.hostname}) dans le projet Firebase "${firebaseConfig.projectId}".`;
     case 'auth/popup-closed-by-user':
       return 'Fenêtre de connexion fermée avant la validation.';
     case 'auth/too-many-requests':
@@ -55,6 +58,8 @@ export function AuthScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [unauthorizedHost, setUnauthorizedHost] = useState('');
+  const [copiedHost, setCopiedHost] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
   const [imgError, setImgError] = useState(false);
 
@@ -62,11 +67,16 @@ export function AuthScreen() {
 
   async function handleGoogleLogin() {
     setErrorMsg('');
+    setUnauthorizedHost('');
     setSuccessMsg('');
     setLoading(true);
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
+      const code = (err as { code?: string })?.code ?? '';
+      if (code === 'auth/unauthorized-domain') {
+        setUnauthorizedHost(window.location.hostname);
+      }
       setErrorMsg(mapAuthError(err));
     } finally {
       setLoading(false);
@@ -76,6 +86,7 @@ export function AuthScreen() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setErrorMsg('');
+    setUnauthorizedHost('');
     setSuccessMsg('');
 
     const cleanEmail = email.trim();
@@ -193,6 +204,7 @@ export function AuthScreen() {
               onClick={() => {
                 setMode('login');
                 setErrorMsg('');
+                setUnauthorizedHost('');
                 setSuccessMsg('');
               }}
               className={`py-2 px-3 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
@@ -208,6 +220,7 @@ export function AuthScreen() {
               onClick={() => {
                 setMode('register');
                 setErrorMsg('');
+                setUnauthorizedHost('');
                 setSuccessMsg('');
               }}
               className={`py-2 px-3 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
@@ -223,6 +236,7 @@ export function AuthScreen() {
               onClick={() => {
                 setMode('reset');
                 setErrorMsg('');
+                setUnauthorizedHost('');
                 setSuccessMsg('');
               }}
               className={`py-2 px-3 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
@@ -236,8 +250,31 @@ export function AuthScreen() {
           </div>
 
           {errorMsg && (
-            <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300 leading-relaxed">
-              {errorMsg}
+            <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300 leading-relaxed space-y-2.5">
+              <p>{errorMsg}</p>
+              {unauthorizedHost && (
+                <div className="pt-2 border-t border-rose-500/20 space-y-2 text-[11px] text-rose-200/90">
+                  <p>
+                    Ajoutez exactement ce nom de domaine (sans <code className="font-mono">https://</code>) dans{' '}
+                    <strong>Firebase Console → Projet {firebaseConfig.projectId} → Authentication → Settings → Authorized domains</strong> :
+                  </p>
+                  <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-black/40 border border-white/10">
+                    <code className="font-mono text-white truncate">{unauthorizedHost}</code>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void navigator.clipboard.writeText(unauthorizedHost);
+                        setCopiedHost(true);
+                        setTimeout(() => setCopiedHost(false), 1800);
+                      }}
+                      className="inline-flex items-center gap-1 text-violet-300 hover:text-white shrink-0"
+                    >
+                      {copiedHost ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{copiedHost ? 'Copié' : 'Copier'}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
