@@ -62,7 +62,22 @@ function NovaraAppContent() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [providers, setProviders] = useState<ProviderStatus[]>([]);
-  const [models, setModels] = useState<ProviderModelInfo[]>([]);
+  const [models, setModels] = useState<ProviderModelInfo[]>([
+    {
+      id: 'gemini-4-hydrogen',
+      label: 'Gemini 4 Hydrogen',
+      provider: 'gemini',
+      tier: 'standard',
+      description: 'Rapide, polyvalent et optimisé pour la conversation, la synthèse et le code.',
+    },
+    {
+      id: 'gemini-3.5-flash-lite',
+      label: 'Gemini 3.5 Flash Lite',
+      provider: 'gemini',
+      tier: 'standard',
+      description: 'Latence minimale pour les réponses directes et tâches légères.',
+    },
+  ]);
   const [systemConfig, setSystemConfig] = useState<SystemConfig>(DEFAULT_SYSTEM_CONFIG);
 
   const [convSearch, setConvSearch] = useState('');
@@ -86,27 +101,39 @@ function NovaraAppContent() {
     }
   }, [profile?.theme]);
 
+  async function safeReadJson<T>(resp: Response | null): Promise<T | null> {
+    if (!resp || !resp.ok) return null;
+    const contentType = resp.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) return null;
+    try {
+      return (await resp.json()) as T;
+    } catch {
+      return null;
+    }
+  }
+
   async function hydrateAuthenticatedUser(user: User) {
     setProfileLoading(true);
     setAuthSyncError(null);
     try {
       const token = await user.getIdToken();
       const [sessionResp, providersResp] = await Promise.all([
-        fetch('/api/auth/session', { headers: { Authorization: `Bearer ${token}` } }).catch(() => null),
-        fetch('/api/providers', { headers: { Authorization: `Bearer ${token}` } }).catch(() => null),
+        fetch('/api/auth/session', { headers: { 'X-Firebase-Auth': token } }).catch(() => null),
+        fetch('/api/providers', { headers: { 'X-Firebase-Auth': token } }).catch(() => null),
       ]);
 
       let verifiedAdmin = false;
-      if (sessionResp?.ok) {
-        const sJson = (await sessionResp.json()) as ServerSessionInfo;
+      const sJson = await safeReadJson<ServerSessionInfo>(sessionResp);
+      if (sJson) {
         setServerSession(sJson);
-        verifiedAdmin = sJson.isAdmin;
+        verifiedAdmin = Boolean(sJson.isAdmin);
       }
-      if (providersResp?.ok) {
-        const pJson = (await providersResp.json()) as {
-          providers: ProviderStatus[];
-          models: ProviderModelInfo[];
-        };
+
+      const pJson = await safeReadJson<{
+        providers: ProviderStatus[];
+        models: ProviderModelInfo[];
+      }>(providersResp);
+      if (pJson) {
         setProviders(pJson.providers);
         setModels(pJson.models);
       }

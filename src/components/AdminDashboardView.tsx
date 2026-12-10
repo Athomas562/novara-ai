@@ -86,11 +86,14 @@ export function AdminDashboardView({
     try {
       const token = await user.getIdToken(true);
       const overviewResp = await fetch('/api/admin/overview', {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { 'X-Firebase-Auth': token },
       });
 
-      if (!overviewResp.ok) {
-        const err = (await overviewResp.json().catch(() => ({}))) as { message?: string };
+      const ct = overviewResp.headers.get('content-type') || '';
+      if (!overviewResp.ok || !ct.includes('application/json')) {
+        const err = ct.includes('application/json')
+          ? ((await overviewResp.json().catch(() => ({}))) as { message?: string })
+          : {};
         throw new Error(err.message || 'Accès administrateur refusé par le serveur.');
       }
 

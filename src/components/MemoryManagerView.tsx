@@ -86,11 +86,12 @@ export function MemoryManagerView({ memories, onMemoriesChange }: MemoryManagerV
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          'X-Firebase-Auth': token,
         },
         body: JSON.stringify({ text }),
       });
-      if (!resp.ok) return [];
+      const ct = resp.headers.get('content-type') || '';
+      if (!resp.ok || !ct.includes('application/json')) return [];
       const data = (await resp.json()) as { embedding?: number[] };
       return Array.isArray(data.embedding) ? data.embedding : [];
     } catch {

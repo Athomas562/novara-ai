@@ -415,13 +415,15 @@ export function ChatWorkspace({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          'X-Firebase-Auth': token,
         },
         body: JSON.stringify({ text: snippet }),
       });
-      const embedJson = embedResp.ok
-        ? ((await embedResp.json()) as { embedding?: number[] })
-        : { embedding: [] };
+      const embedContentType = embedResp.headers.get('content-type') || '';
+      const embedJson =
+        embedResp.ok && embedContentType.includes('application/json')
+          ? ((await embedResp.json()) as { embedding?: number[] })
+          : { embedding: [] };
 
       const created = await createMemoryItem({
         userId: user.uid,
@@ -497,7 +499,7 @@ export function ChatWorkspace({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
+          'X-Firebase-Auth': idToken,
         },
         signal: controller.signal,
         body: JSON.stringify({
@@ -531,6 +533,11 @@ export function ChatWorkspace({
           message?: string;
         };
         throw new Error(errJson.message || `Erreur serveur (${response.status})`);
+      }
+
+      const streamContentType = response.headers.get('content-type') || '';
+      if (!streamContentType.includes('text/event-stream')) {
+        throw new Error('Le serveur IA n’a pas renvoyé un flux valide. Rechargez la page et réessayez.');
       }
 
       const reader = response.body.getReader();
@@ -685,11 +692,12 @@ export function ChatWorkspace({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
+          'X-Firebase-Auth': idToken,
         },
         body: JSON.stringify({ userMessage, assistantResponse }),
       });
-      if (!resp.ok) return;
+      const respType = resp.headers.get('content-type') || '';
+      if (!resp.ok || !respType.includes('application/json')) return;
       const data = (await resp.json()) as {
         memories?: Array<{
           category: 'conversational' | 'user' | 'technical' | 'error';
@@ -833,7 +841,7 @@ export function ChatWorkspace({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
+          'X-Firebase-Auth': idToken,
         },
         body: JSON.stringify({
           originalResponse: correctionModalMsg.content.slice(0, 8000),
@@ -841,6 +849,11 @@ export function ChatWorkspace({
           userPrompt: prevUserPrompt?.slice(0, 4000),
         }),
       });
+
+      const respType = resp.headers.get('content-type') || '';
+      if (!resp.ok || !respType.includes('application/json')) {
+        throw new Error('Réponse invalide lors de l’analyse de correction.');
+      }
 
       const analysis = (await resp.json()) as {
         aiAnalysis: string;

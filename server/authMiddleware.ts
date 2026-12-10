@@ -50,8 +50,16 @@ export async function requireAuth(
   next: NextFunction,
 ): Promise<void> {
   try {
+    const customHeader = req.headers['x-firebase-auth'];
+    const rawCustomToken = Array.isArray(customHeader) ? customHeader[0] : customHeader;
     const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+
+    let idToken = '';
+    if (typeof rawCustomToken === 'string' && rawCustomToken.trim()) {
+      idToken = rawCustomToken.trim();
+    } else if (authHeader && authHeader.startsWith('Bearer ')) {
+      idToken = authHeader.slice('Bearer '.length).trim();
+    } else {
       res.status(401).json({
         error: 'UNAUTHORIZED',
         message: 'Jeton d’authentification manquant. Veuillez vous reconnecter.',
@@ -59,7 +67,6 @@ export async function requireAuth(
       return;
     }
 
-    const idToken = authHeader.slice('Bearer '.length).trim();
     if (!idToken || idToken.length > 8192) {
       res.status(401).json({
         error: 'INVALID_TOKEN',
