@@ -1,0 +1,171 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated NOVARA user profile, preferences, and usage counters.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 320 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "photoUrl": { "type": "string", "maxLength": 2048 },
+        "role": { "type": "string", "enum": ["user", "admin"] },
+        "theme": { "type": "string", "enum": ["dark", "midnight", "light"] },
+        "preferredProvider": { "type": "string", "enum": ["gemini", "openai", "custom"] },
+        "preferredModel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "responseStyle": { "type": "string", "enum": ["concise", "balanced", "detailed"] },
+        "language": { "type": "string", "enum": ["fr", "en"] },
+        "autoMemoryEnabled": { "type": "boolean" },
+        "messageCount": { "type": "integer" },
+        "conversationCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "theme", "preferredProvider", "preferredModel", "responseStyle", "language", "autoMemoryEnabled", "messageCount", "conversationCount", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Persistent conversation thread owned by a single user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "provider": { "type": "string", "enum": ["gemini", "openai", "custom"] },
+        "model": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "messageCount": { "type": "integer" },
+        "lastMessagePreview": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "provider", "model", "messageCount", "lastMessagePreview", "createdAt", "updatedAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Individual message inside a user conversation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string", "minLength": 1, "maxLength": 60000 },
+        "provider": { "type": "string", "enum": ["gemini", "openai", "custom"] },
+        "model": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "usedMemoryIds": { "type": "array", "description": "Up to 20 memory document IDs referenced for RAG." },
+        "feedbackStatus": { "type": "string", "enum": ["none", "positive", "corrected"] },
+        "edited": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "conversationId", "userId", "role", "content", "provider", "model", "usedMemoryIds", "feedbackStatus", "edited", "createdAt", "updatedAt"]
+    },
+    "MemoryItem": {
+      "title": "MemoryItem",
+      "description": "Persistent AI memory record with category and vector embedding for RAG.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["conversational", "user", "technical", "error"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "content": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "correctionNote": { "type": "string", "maxLength": 2000 },
+        "sourceConversationId": { "type": "string", "maxLength": 128 },
+        "importance": { "type": "string", "enum": ["low", "medium", "high"] },
+        "embedding": { "type": "array", "description": "Numeric embedding vector for cosine similarity RAG." },
+        "usageCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "category", "title", "content", "correctionNote", "sourceConversationId", "importance", "embedding", "usageCount", "createdAt", "updatedAt"]
+    },
+    "FeedbackReport": {
+      "title": "FeedbackReport",
+      "description": "User correction and learning report when NOVARA gives an inaccurate response.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "messageId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "originalResponse": { "type": "string", "minLength": 1, "maxLength": 8000 },
+        "userCorrection": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "aiAnalysis": { "type": "string", "maxLength": 4000 },
+        "learnedRule": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["analyzed", "resolved"] },
+        "model": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "conversationId", "messageId", "originalResponse", "userCorrection", "aiAnalysis", "learnedRule", "status", "model", "createdAt"]
+    },
+    "AiUsageLog": {
+      "title": "AiUsageLog",
+      "description": "Audit and telemetry log for AI calls, errors, and admin actions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userEmail": { "type": "string", "maxLength": 320 },
+        "action": { "type": "string", "enum": ["chat_completion", "memory_extraction", "error_correction", "model_config", "admin_action", "api_error"] },
+        "provider": { "type": "string", "maxLength": 50 },
+        "model": { "type": "string", "maxLength": 100 },
+        "promptTokens": { "type": "integer" },
+        "completionTokens": { "type": "integer" },
+        "latencyMs": { "type": "integer" },
+        "status": { "type": "string", "enum": ["success", "error"] },
+        "errorMessage": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "userEmail", "action", "provider", "model", "promptTokens", "completionTokens", "latencyMs", "status", "errorMessage", "createdAt"]
+    },
+    "SystemConfig": {
+      "title": "SystemConfig",
+      "description": "Admin-managed global AI provider, model, and RAG configuration.",
+      "type": "object",
+      "properties": {
+        "defaultProvider": { "type": "string", "enum": ["gemini", "openai", "custom"] },
+        "defaultModel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "enabledModels": { "type": "array", "description": "List of enabled model IDs (max 20)." },
+        "ragEnabled": { "type": "boolean" },
+        "autoExtractMemories": { "type": "boolean" },
+        "maxMemoryInjection": { "type": "integer" },
+        "rateLimitPerMinute": { "type": "integer" },
+        "systemPersonaNote": { "type": "string", "maxLength": 2000 },
+        "updatedBy": { "type": "string", "maxLength": 320 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["defaultProvider", "defaultModel", "enabledModels", "ragEnabled", "autoExtractMemories", "maxMemoryInjection", "rateLimitPerMinute", "systemPersonaNote", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles and preferences; strictly owner or verified admin."
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "User conversations; strictly owner or verified admin."
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Conversation messages; inherits ownership from parent conversation via get()."
+    },
+    "/memories/{memoryId}": {
+      "schema": { "$ref": "#/entities/MemoryItem" },
+      "description": "Persistent AI memory records with embeddings; strictly owner or verified admin."
+    },
+    "/feedbacks/{feedbackId}": {
+      "schema": { "$ref": "#/entities/FeedbackReport" },
+      "description": "User correction and learning reports; owner can create/read, admin can read/resolve."
+    },
+    "/aiUsageLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AiUsageLog" },
+      "description": "Real usage, error, and activity audit logs; admin reads all, users create/read own."
+    },
+    "/systemConfig/{configId}": {
+      "schema": { "$ref": "#/entities/SystemConfig" },
+      "description": "Global AI settings managed exclusively by verified admin."
+    }
+  }
+}

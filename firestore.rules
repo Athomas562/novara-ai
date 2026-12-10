@@ -1,0 +1,413 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Startup Connection Healthcheck
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // 3. Hardened Global Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'thomasaaront@gmail.com' ||
+        request.auth.token.email == 'homasaaront@gmail.com'
+      );
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // 4. Entity Validation Blueprints
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'role', 'theme',
+          'preferredProvider', 'preferredModel', 'responseStyle',
+          'language', 'autoMemoryEnabled', 'messageCount',
+          'conversationCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'photoUrl', 'role', 'theme',
+          'preferredProvider', 'preferredModel', 'responseStyle',
+          'language', 'autoMemoryEnabled', 'messageCount',
+          'conversationCount', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 320
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 2048))
+        && data.role in ['user', 'admin']
+        && data.theme in ['dark', 'midnight', 'light']
+        && data.preferredProvider in ['gemini', 'openai', 'custom']
+        && data.preferredModel is string && data.preferredModel.size() >= 1 && data.preferredModel.size() <= 100
+        && data.responseStyle in ['concise', 'balanced', 'detailed']
+        && data.language in ['fr', 'en']
+        && data.autoMemoryEnabled is bool
+        && data.messageCount is int && data.messageCount >= 0
+        && data.conversationCount is int && data.conversationCount >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll([
+          'id', 'userId', 'title', 'provider', 'model',
+          'messageCount', 'lastMessagePreview', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'title', 'provider', 'model',
+          'messageCount', 'lastMessagePreview', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.provider in ['gemini', 'openai', 'custom']
+        && data.model is string && data.model.size() >= 1 && data.model.size() <= 100
+        && data.messageCount is int && data.messageCount >= 0
+        && data.lastMessagePreview is string && data.lastMessagePreview.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll([
+          'id', 'conversationId', 'userId', 'role', 'content',
+          'provider', 'model', 'usedMemoryIds', 'feedbackStatus',
+          'edited', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'conversationId', 'userId', 'role', 'content',
+          'provider', 'model', 'usedMemoryIds', 'feedbackStatus',
+          'edited', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.conversationId)
+        && isValidId(data.userId)
+        && data.role in ['user', 'assistant']
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 60000
+        && data.provider in ['gemini', 'openai', 'custom']
+        && data.model is string && data.model.size() >= 1 && data.model.size() <= 100
+        && data.usedMemoryIds is list && data.usedMemoryIds.size() <= 20
+        && (data.usedMemoryIds.size() == 0 || data.usedMemoryIds[0] is string)
+        && data.feedbackStatus in ['none', 'positive', 'corrected']
+        && data.edited is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMemoryItem(data) {
+      return data.keys().hasAll([
+          'id', 'userId', 'category', 'title', 'content',
+          'correctionNote', 'sourceConversationId', 'importance',
+          'embedding', 'usageCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'category', 'title', 'content',
+          'correctionNote', 'sourceConversationId', 'importance',
+          'embedding', 'usageCount', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && data.category in ['conversational', 'user', 'technical', 'error']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 4000
+        && data.correctionNote is string && data.correctionNote.size() <= 2000
+        && data.sourceConversationId is string && data.sourceConversationId.size() <= 128
+        && data.importance in ['low', 'medium', 'high']
+        && data.embedding is list && data.embedding.size() <= 3072
+        && (data.embedding.size() == 0 || data.embedding[0] is number)
+        && data.usageCount is int && data.usageCount >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFeedbackReport(data) {
+      return data.keys().hasAll([
+          'id', 'userId', 'conversationId', 'messageId',
+          'originalResponse', 'userCorrection', 'aiAnalysis',
+          'learnedRule', 'status', 'model', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'conversationId', 'messageId',
+          'originalResponse', 'userCorrection', 'aiAnalysis',
+          'learnedRule', 'status', 'model', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isValidId(data.conversationId)
+        && isValidId(data.messageId)
+        && data.originalResponse is string && data.originalResponse.size() >= 1 && data.originalResponse.size() <= 8000
+        && data.userCorrection is string && data.userCorrection.size() >= 1 && data.userCorrection.size() <= 4000
+        && data.aiAnalysis is string && data.aiAnalysis.size() <= 4000
+        && data.learnedRule is string && data.learnedRule.size() <= 2000
+        && data.status in ['analyzed', 'resolved']
+        && data.model is string && data.model.size() >= 1 && data.model.size() <= 100
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAiUsageLog(data) {
+      return data.keys().hasAll([
+          'id', 'userId', 'userEmail', 'action', 'provider',
+          'model', 'promptTokens', 'completionTokens', 'latencyMs',
+          'status', 'errorMessage', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'userEmail', 'action', 'provider',
+          'model', 'promptTokens', 'completionTokens', 'latencyMs',
+          'status', 'errorMessage', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && data.userEmail is string && data.userEmail.size() <= 320
+        && data.action in ['chat_completion', 'memory_extraction', 'error_correction', 'model_config', 'admin_action', 'api_error']
+        && data.provider is string && data.provider.size() <= 50
+        && data.model is string && data.model.size() <= 100
+        && data.promptTokens is int && data.promptTokens >= 0
+        && data.completionTokens is int && data.completionTokens >= 0
+        && data.latencyMs is int && data.latencyMs >= 0
+        && data.status in ['success', 'error']
+        && data.errorMessage is string && data.errorMessage.size() <= 1000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSystemConfig(data) {
+      return data.keys().hasAll([
+          'defaultProvider', 'defaultModel', 'enabledModels',
+          'ragEnabled', 'autoExtractMemories', 'maxMemoryInjection',
+          'rateLimitPerMinute', 'systemPersonaNote', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'defaultProvider', 'defaultModel', 'enabledModels',
+          'ragEnabled', 'autoExtractMemories', 'maxMemoryInjection',
+          'rateLimitPerMinute', 'systemPersonaNote', 'updatedBy', 'updatedAt'
+        ])
+        && data.defaultProvider in ['gemini', 'openai', 'custom']
+        && data.defaultModel is string && data.defaultModel.size() >= 1 && data.defaultModel.size() <= 100
+        && data.enabledModels is list && data.enabledModels.size() >= 1 && data.enabledModels.size() <= 20
+        && data.enabledModels[0] is string
+        && data.ragEnabled is bool
+        && data.autoExtractMemories is bool
+        && data.maxMemoryInjection is int && data.maxMemoryInjection >= 0 && data.maxMemoryInjection <= 15
+        && data.rateLimitPerMinute is int && data.rateLimitPerMinute >= 5 && data.rateLimitPerMinute <= 200
+        && data.systemPersonaNote is string && data.systemPersonaNote.size() <= 2000
+        && data.updatedBy is string && data.updatedBy.size() <= 320
+        && data.updatedAt is timestamp;
+    }
+
+    // 5. Collection Rules
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().role == 'user' || (incoming().role == 'admin' && isAdmin()));
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'photoUrl', 'theme', 'preferredProvider',
+              'preferredModel', 'responseStyle', 'language',
+              'autoMemoryEnabled', 'messageCount', 'conversationCount', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /conversations/{conversationId} {
+      allow get: if isValidId(conversationId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isValidId(conversationId)
+        && isVerifiedUser()
+        && isValidConversation(incoming())
+        && incoming().id == conversationId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(conversationId)
+        && isVerifiedUser()
+        && isValidConversation(incoming())
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            isOwner(existing().userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'provider', 'model', 'messageCount', 'lastMessagePreview', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(conversationId) && (isVerifiedOwner(existing().userId) || isAdmin());
+
+      match /messages/{messageId} {
+        allow get: if isValidId(conversationId) && isValidId(messageId) && (
+          isAdmin() ||
+          (isSignedIn() && get(/databases/$(database)/documents/conversations/$(conversationId)).data.userId == request.auth.uid)
+        );
+        allow list: if isValidId(conversationId) && (
+          isAdmin() ||
+          (isSignedIn() && get(/databases/$(database)/documents/conversations/$(conversationId)).data.userId == request.auth.uid)
+        );
+        allow create: if isValidId(conversationId) && isValidId(messageId)
+          && isVerifiedUser()
+          && isValidMessage(incoming())
+          && incoming().id == messageId
+          && incoming().conversationId == conversationId
+          && incoming().userId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/conversations/$(conversationId))
+          && (
+            isAdmin() ||
+            get(/databases/$(database)/documents/conversations/$(conversationId)).data.userId == request.auth.uid
+          );
+        allow update: if isValidId(conversationId) && isValidId(messageId)
+          && isVerifiedUser()
+          && isValidMessage(incoming())
+          && incoming().id == existing().id
+          && incoming().conversationId == existing().conversationId
+          && incoming().userId == existing().userId
+          && incoming().role == existing().role
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/conversations/$(conversationId))
+          && (
+            isAdmin() || (
+              get(/databases/$(database)/documents/conversations/$(conversationId)).data.userId == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'content', 'feedbackStatus', 'edited', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isValidId(conversationId) && isValidId(messageId) && (
+          isAdmin() ||
+          (isVerifiedUser() && get(/databases/$(database)/documents/conversations/$(conversationId)).data.userId == request.auth.uid)
+        );
+      }
+    }
+
+    match /memories/{memoryId} {
+      allow get: if isValidId(memoryId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isValidId(memoryId)
+        && isVerifiedUser()
+        && isValidMemoryItem(incoming())
+        && incoming().id == memoryId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(memoryId)
+        && isVerifiedUser()
+        && isValidMemoryItem(incoming())
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            isOwner(existing().userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'category', 'title', 'content', 'correctionNote',
+              'importance', 'embedding', 'usageCount', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(memoryId) && (isVerifiedOwner(existing().userId) || isAdmin());
+    }
+
+    match /feedbacks/{feedbackId} {
+      allow get: if isValidId(feedbackId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isValidId(feedbackId)
+        && isVerifiedUser()
+        && isValidFeedbackReport(incoming())
+        && incoming().id == feedbackId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(feedbackId)
+        && isAdmin()
+        && isValidFeedbackReport(incoming())
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && existing().status != 'resolved'
+        && incoming().diff(existing()).affectedKeys().hasOnly(['aiAnalysis', 'learnedRule', 'status']);
+      allow delete: if isValidId(feedbackId) && isAdmin();
+    }
+
+    match /aiUsageLogs/{logId} {
+      allow get: if isValidId(logId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isValidId(logId)
+        && isVerifiedUser()
+        && isValidAiUsageLog(incoming())
+        && incoming().id == logId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(logId) && isAdmin() && isValidAiUsageLog(incoming());
+      allow delete: if isValidId(logId) && isAdmin();
+    }
+
+    match /systemConfig/{configId} {
+      allow get: if isValidId(configId) && isSignedIn();
+      allow list: if isAdmin();
+      allow create: if isValidId(configId)
+        && isAdmin()
+        && isValidSystemConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(configId)
+        && isAdmin()
+        && isValidSystemConfig(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'defaultProvider', 'defaultModel', 'enabledModels',
+          'ragEnabled', 'autoExtractMemories', 'maxMemoryInjection',
+          'rateLimitPerMinute', 'systemPersonaNote', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isValidId(configId) && isAdmin();
+    }
+  }
+}

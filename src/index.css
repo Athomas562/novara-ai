@@ -1,0 +1,92 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Outfit', system-ui, sans-serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+
+  body {
+    font-family: var(--font-sans);
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle architectural scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(139, 92, 246, 0.25);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(139, 92, 246, 0.45);
+}
+
+/* Markdown prose inside assistant messages */
+.novara-prose pre {
+  margin: 0.85rem 0;
+  border-radius: 0.75rem;
+  overflow-x: auto;
+}
+
+.novara-prose p {
+  margin-bottom: 0.65rem;
+  line-height: 1.65;
+}
+
+.novara-prose p:last-child {
+  margin-bottom: 0;
+}
+
+.novara-prose ul,
+.novara-prose ol {
+  margin: 0.5rem 0 0.75rem 1.25rem;
+}
+
+.novara-prose ul {
+  list-style-type: disc;
+}
+
+.novara-prose ol {
+  list-style-type: decimal;
+}
+
+.novara-prose li {
+  margin-bottom: 0.3rem;
+}
+
+.novara-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.75rem 0;
+  font-size: 0.875rem;
+}
+
+.novara-prose th,
+.novara-prose td {
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+}
